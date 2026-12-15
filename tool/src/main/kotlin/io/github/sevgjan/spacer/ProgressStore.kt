@@ -20,6 +20,8 @@ data class Progress(
     val checkpointScore: Int = 0,
     val completed: Boolean = false,
     val sound: Boolean = true,
+    /** The volume keys move the ship during a game. Off by default: they set the volume. */
+    val volumeSteers: Boolean = false,
 )
 
 class ProgressStore(private val dataStore: DataStore<Preferences>) {

@@ -44,7 +44,7 @@ class HelpScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Unit>(
                 LightScrollView(modifier = Modifier.weight(1f).fillMaxWidth().padding(start = 2f.gridUnitsAsDp())) {
                     Section("Fly") {
                         Paragraph("Slide a finger anywhere on the screen and the ship follows the slide, so your finger never covers it. Hold FIRE to keep shooting.")
-                        Paragraph("On the phone you can also steer up and down with the volume keys, and fire with the camera button.")
+                        Paragraph("On the phone the camera button fires. The volume keys set the volume; in Settings you can have them move the ship up and down instead.")
                     }
                     Section("Special weapons") {
                         Paragraph("The small button fires your special weapon. You start with three seekers.")

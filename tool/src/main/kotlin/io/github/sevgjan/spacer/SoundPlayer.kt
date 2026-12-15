@@ -16,9 +16,8 @@ import kotlin.concurrent.withLock
  * any slow call stalled the game. The stream opens once, stays open while sounds keep coming,
  * and pauses itself after a short silence.
  *
- * The sounds use the sonification usage. On the Light Phone that stream follows the ringer volume
- * and goes quiet in silent mode. Like a key click, it takes no audio focus, so music keeps
- * playing underneath.
+ * The sounds play at the phone's media volume, which the volume keys set while Spacer is open
+ * (see [VolumeKeys]). The stream takes no audio focus, so music keeps playing underneath.
  */
 class SoundPlayer(audio: LightAudio) {
     private val rate = audio.capabilities.sampleRate.takeIf { it > 0 } ?: 44_100
@@ -131,7 +130,7 @@ class SoundPlayer(audio: LightAudio) {
                     if (addInto(mix, iter.next())) iter.remove()
                 }
                 silentChunks = if (any) 0 else silentChunks + 1
-                for (i in 0 until CHUNK) out[i] = mix[i].coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                for (i in 0 until CHUNK) out[i] = (mix[i] * MASTER).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
                 if (track.write(out, 0, CHUNK, AudioTrack.WRITE_BLOCKING) < 0) return
             }
         } finally {
@@ -160,8 +159,8 @@ class SoundPlayer(audio: LightAudio) {
             AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build(),
                 )
                 .setAudioFormat(format)
@@ -183,5 +182,7 @@ class SoundPlayer(audio: LightAudio) {
         const val MAX_VOICES = 8
         /** About a second of silence before the stream pauses. */
         const val IDLE_CHUNKS = 190
+        /** The whole mix, scaled down: at full level the sounds were too loud next to music. */
+        const val MASTER = 0.45f
     }
 }

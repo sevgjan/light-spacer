@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
@@ -49,6 +59,8 @@ import com.thelightphone.sdk.InitialScreen
 import com.thelightphone.sdk.LightScreen
 import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.audio.DefaultLightAudio
+import com.thelightphone.sdk.ui.LightBarButton
+import com.thelightphone.sdk.ui.LightBottomBar
 import com.thelightphone.sdk.ui.LightIcon
 import com.thelightphone.sdk.ui.LightIcons
 import com.thelightphone.sdk.ui.LightText
@@ -77,6 +89,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, Spacer
         ProgressStore(lightContext.dataStore),
         vibrator,
         SoundPlayer(audio),
+        VolumeKeys(audio),
     )
 
     @Composable
@@ -98,18 +111,22 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, Spacer
                 modifier = Modifier
                     .fillMaxSize()
                     .background(LightThemeTokens.colors.background)
+                    .backKey(viewModel)
                     .then(if (playing) Modifier.keepScreenOn().steering(viewModel) else Modifier),
             ) {
+                VolumeBar(viewModel.volume)
                 Spacer(Modifier.height(0.5f.gridUnitsAsDp()))
                 PixelDisplay(viewModel, Modifier.fillMaxWidth())
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (mode) {
                         Mode.TITLE -> TitleMenu()
+                        Mode.SETTINGS -> SettingsMenu()
                         Mode.PLAYING -> GamePad()
                         Mode.PAUSED -> PauseMenu()
                         Mode.OVER -> OverMenu()
                     }
                 }
+                if (mode == Mode.SETTINGS) LightBottomBar(listOf(LightBarButton.Text(text = "DONE", onClick = viewModel::closeSettings)))
             }
         }
     }
@@ -123,8 +140,8 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, Spacer
                 MenuItem("Continue · Stage ${stage + 1}", viewModel::continueGame)
             }
             MenuItem("New game", viewModel::newGame)
+            MenuItem("Settings", viewModel::openSettings)
             MenuItem("How to play") { navigateTo({ HelpScreen(it) }) }
-            MenuItem(if (progress.sound) "Sound on" else "Sound off", viewModel::toggleSound)
             Spacer(Modifier.weight(1f))
             // The best score is on the game screen above.
             if (progress.completed) {
@@ -134,11 +151,27 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, Spacer
     }
 
     @Composable
+    private fun SettingsMenu() {
+        val p by viewModel.progress.collectAsState()
+        MenuColumn {
+            SettingRow("Sound", if (p.sound) "On" else "Off", viewModel::toggleSound)
+            SettingRow("Volume keys steer", if (p.volumeSteers) "On" else "Off", viewModel::toggleVolumeSteers)
+            LightText(
+                text = if (p.volumeSteers) "In a game the volume keys move the ship. Set the volume before you start." else "The volume keys set the game's volume.",
+                variant = LightTextVariant.Detail,
+                lighten = true,
+                modifier = Modifier.padding(top = 0.5f.gridUnitsAsDp()),
+            )
+        }
+    }
+
+    @Composable
     private fun PauseMenu() {
         val progress by viewModel.progress.collectAsState()
         MenuColumn {
             MenuItem("Resume", viewModel::resume)
             MenuItem("Restart stage ${(progress.checkpointStage ?: 0) + 1}", viewModel::continueGame)
+            MenuItem("Settings", viewModel::openSettings)
             MenuItem("Quit to title", viewModel::quitToTitle)
         }
     }
@@ -395,3 +428,38 @@ private fun MenuItem(text: String, onClick: () -> Unit) {
 }
 
 fun formatScore(score: Int): String = NumberFormat.getIntegerInstance().format(score)
+
+@Composable
+private fun SettingRow(label: String, value: String, onClick: () -> Unit) {
+    // The name and the value switch it; the empty space between them doesn't.
+    Row(Modifier.fillMaxWidth().padding(vertical = 0.15f.gridUnitsAsDp()), horizontalArrangement = Arrangement.SpaceBetween) {
+        LightText(text = label, variant = LightTextVariant.Heading, modifier = Modifier.lightClickable(onClick = onClick))
+        LightText(text = value, variant = LightTextVariant.Heading, lighten = true, modifier = Modifier.lightClickable(onClick = onClick))
+    }
+}
+
+/**
+ * The system back key pauses a game instead of closing the tool. LightActivity pops the screen on
+ * back without asking the view model, so the key is caught here first, while this screen has focus.
+ * On the title it falls through and closes the tool as usual.
+ */
+private fun Modifier.backKey(viewModel: SpacerViewModel): Modifier = composed {
+    val focus = remember { FocusRequester() }
+    var consumedDown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    this
+        .focusRequester(focus)
+        .focusable()
+        .onPreviewKeyEvent { e ->
+            if (e.key != Key.Back) return@onPreviewKeyEvent false
+            when (e.type) {
+                KeyEventType.KeyDown -> {
+                    consumedDown = viewModel.handlesBack()
+                    if (consumedDown && e.nativeKeyEvent.repeatCount == 0) viewModel.onBackPressed()
+                    consumedDown
+                }
+                KeyEventType.KeyUp -> consumedDown.also { consumedDown = false }
+                else -> false
+            }
+        }
+}

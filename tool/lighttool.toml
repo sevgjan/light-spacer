@@ -1,8 +1,8 @@
 [tool]
 id = "io.github.sevgjan.spacer"
 label = "Spacer"
-versionCode = 3
-versionName = "0.1.2"
+versionCode = 4
+versionName = "0.2.0"
 permissions = []
 capabilities = []
 serverPackage = "com.lightos"

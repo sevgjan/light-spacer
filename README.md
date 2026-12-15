@@ -8,10 +8,10 @@ A side-scrolling space shooter for the Light Phone III, drawn in 1-bit pixels li
 </p>
 
 - Five stages: open space, ice caves with gun turrets, a field of drifting wreckage, an overgrown hive, and the core. Each ends with its own guardian, which has a weak point and attacks harder as it weakens.
-- Slide a finger anywhere to fly. The ship follows the slide, so your finger never covers it. Hold FIRE to shoot. On the phone, the volume keys also steer and the camera button fires.
+- Slide a finger anywhere to fly. The ship follows the slide, so your finger never covers it. Hold FIRE to shoot. On the phone, the camera button fires, and in Settings the volume keys can steer.
 - Three special weapons: seeker missiles, a lance beam and a nova shockwave. Shoot down carriers for those, extra ships and more guns.
 - Lose every ship and you can try the stage again from its start. The game pauses itself when you leave it.
-- Arcade sound, synthesised on the phone like an old sound chip: a short blip for each shot, a noise pop for each enemy destroyed, and chiptune jingles in a Japanese pentatonic scale. It follows the ringer volume, so silent mode silences it, and music keeps playing underneath. Turn it off on the title screen.
+- Arcade sound, synthesised on the phone like an old sound chip: a short blip for each shot, a noise pop for each enemy destroyed, and chiptune jingles in a Japanese pentatonic scale. The volume keys set its volume, with a bar on screen, and music keeps playing underneath. Turn it off in Settings.
 - All art is drawn for this game: a 108 × 72 pixel screen scaled up with a faint LCD grid, following the LightOS light or dark theme.
 
 ## Credits

@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
-enum class Mode { TITLE, PLAYING, PAUSED, OVER }
+enum class Mode { TITLE, SETTINGS, PLAYING, PAUSED, OVER }
 
 /** The special weapon shown on the special button. */
 data class SpecialState(val special: Special?, val charges: Int)
@@ -26,6 +26,8 @@ class SpacerViewModel(
     private val store: ProgressStore,
     private val vibrator: LightVibrator,
     private val sound: SoundPlayer,
+    /** The volume keys set the media volume and show a bar, unless Settings has them steer. */
+    val volume: VolumeKeys,
 ) : LightViewModel<Unit>() {
     val mode = MutableStateFlow(Mode.TITLE)
     val progress = MutableStateFlow(Progress())
@@ -72,8 +74,32 @@ class SpacerViewModel(
         }
     }
 
+    /** Where Settings was opened from, the title or a paused game, and where DONE goes back to. */
+    private var settingsFrom = Mode.TITLE
+
+    /** The game behind Settings stays paused, so a run can be changed mid-way. */
+    private val behindSettingsIsGame get() = mode.value == Mode.SETTINGS && settingsFrom == Mode.PAUSED
+
+    fun openSettings() {
+        val m = mode.value
+        if (m != Mode.TITLE && m != Mode.PAUSED) return
+        settingsFrom = m
+        mode.value = Mode.SETTINGS
+        redraw()
+    }
+
+    fun closeSettings() {
+        if (mode.value != Mode.SETTINGS) return
+        mode.value = settingsFrom
+        if (settingsFrom == Mode.TITLE) resetClock()
+        redraw()
+    }
+
+    fun toggleVolumeSteers() = saveProgress { it.copy(volumeSteers = !it.volumeSteers) }
+
     override fun onCleared() {
         sound.release()
+        volume.release()
         super.onCleared()
     }
 
@@ -91,6 +117,7 @@ class SpacerViewModel(
     private fun tick() {
         when (mode.value) {
             Mode.TITLE -> title.step()
+            Mode.SETTINGS -> if (!behindSettingsIsGame) title.step()
             Mode.PLAYING, Mode.OVER -> game?.let { g ->
                 g.step(controls)
                 handleEvents(g)
@@ -105,11 +132,11 @@ class SpacerViewModel(
 
     private fun redraw() {
         val g = game
-        if (mode.value == Mode.TITLE || g == null) {
+        if (mode.value == Mode.TITLE || (mode.value == Mode.SETTINGS && !behindSettingsIsGame) || g == null) {
             title.render(screen, progress.value.best)
         } else {
             g.render(screen)
-            if (mode.value == Mode.PAUSED) drawPaused()
+            if (mode.value == Mode.PAUSED || behindSettingsIsGame) drawPaused()
         }
         frame.longValue++
     }
@@ -257,20 +284,28 @@ class SpacerViewModel(
         Mode.PLAYING -> { pause(); true }
         Mode.PAUSED -> { resume(); true }
         Mode.OVER -> { quitToTitle(); true }
+        Mode.SETTINGS -> { closeSettings(); true }
         Mode.TITLE -> false
     }
+
+    /** Whether back stays inside the game (pause, resume, close Settings) rather than closing the tool. */
+    fun handlesBack(): Boolean = mode.value != Mode.TITLE
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = key(keyCode, down = true)
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = key(keyCode, down = false)
 
     /**
-     * Hardware controls while playing: the volume keys steer up and down, the
-     * camera button fires (either stage of it). Arrow keys, space and X do the same on an emulator.
-     * Keys are left alone outside a game, so volume and camera behave as usual there.
+     * The volume keys set the volume, with a bar on top, unless Settings has them steer in a game.
+     * While playing, the camera button fires (either stage of it). Arrow keys, space and X do the
+     * same on an emulator.
      */
     private fun key(keyCode: Int, down: Boolean): Boolean {
         val m = mode.value
+        if (volume.isVolume(keyCode) && !(m == Mode.PLAYING && progress.value.volumeSteers)) {
+            if (down) volume.onKeyDown(keyCode)
+            return true
+        }
         if (m != Mode.PLAYING) {
             // Don't let the camera button jump out of a paused game.
             return m == Mode.PAUSED && keyCode in CAMERA_KEYS
